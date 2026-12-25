@@ -635,7 +635,7 @@ export class TiDBCloud implements INodeType {
 					.map((column) => `${escapeIdentifier(column)} = ?`)
 					.join(',')} WHERE ${escapeIdentifier(updateKey)} = ?;`;
 				const queryQueue = updateItems.map((item) =>
-					connection.execute(updateSQL, [...Object.values(item), item[updateKey]]),
+					connection.execute(updateSQL, [...Object.values(item), item[updateKey]] as mysql2.ExecuteValues[]),
 				);
 				const queryResult = await Promise.all(queryQueue);
 				returnItems = this.helpers.returnJsonArray(

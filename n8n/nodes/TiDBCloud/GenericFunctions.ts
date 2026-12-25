@@ -6,12 +6,10 @@ import {
 	INodeListSearchResult, NodeApiError,
 } from 'n8n-workflow';
 
+import { escapeId } from 'mysql2';
 import mysql2 from 'mysql2/promise';
 import {IExecuteFunctions} from "n8n-core";
 import { HttpMethod, request, RequestOptions } from 'urllib';
-
-// mysql2 2.x exports escapeId at runtime but omits it from its module declarations.
-const escapeId: (identifier: string, forbidQualified: boolean) => string = require('mysql2').escapeId;
 
 export function escapeIdentifier(identifier: string): string {
 	if (typeof identifier !== 'string' || identifier.length === 0) {
@@ -245,7 +243,6 @@ export async function createConnection(this: IExecuteFunctions | ILoadOptionsFun
 
 	baseCredentials.connectAttributes = {
 		"_client_name": "mysql2",
-		"_client_version": "2.3.0",
 		"program_name": "n8n-nodes-tidb-cloud",
 	};
 
