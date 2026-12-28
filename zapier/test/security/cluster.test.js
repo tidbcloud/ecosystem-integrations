@@ -2,14 +2,24 @@
 
 const create = require('../../resources/cluster').create.operation.perform
 const inputData = {
-  projectId: '123', clusterName: 'Test1', region: 'us-west-2',
-  clientIp: '192.0.2.10', tidbPassword: 'test-password',
+  projectId: '123',
+  clusterName: 'Test1',
+  region: 'us-west-2',
+  clientIp: '192.0.2.10',
+  tidbPassword: 'test-password',
 }
 
 test.each([
-  { tidbPassword: '' }, { tidbPassword: '        ' }, { tidbPassword: 'short' },
-  { tidbPassword: 'a'.repeat(65) }, { clientIp: undefined }, { clientIp: '0.0.0.0/0' },
-  { clientIp: '999.0.0.1' }, { projectId: '../' }, { clusterName: 'bad!' }, { region: 'unknown' },
+  { tidbPassword: '' },
+  { tidbPassword: '        ' },
+  { tidbPassword: 'short' },
+  { tidbPassword: 'a'.repeat(65) },
+  { clientIp: undefined },
+  { clientIp: '0.0.0.0/0' },
+  { clientIp: '999.0.0.1' },
+  { projectId: '../' },
+  { clusterName: 'bad!' },
+  { region: 'unknown' },
 ])('rejects invalid provisioning input before making a request %j', async invalid => {
   const request = jest.fn()
   await expect(create({ request }, { inputData: { ...inputData, ...invalid }, authData: {} })).rejects.toThrow()
