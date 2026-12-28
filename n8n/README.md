@@ -64,7 +64,8 @@ Different operations require different fields to be filled in. The following sho
 - **Operation**: The operation of this node. Refer to [Support Operation](#support-operation).
 - **Cluster**: The TiDB Cloud cluster name. Enter one name for your new cluster.
 - **Region**: The region name. Choose a region where your cluster will be deployed. Usually, choose the region closest to your application deployment.
-- **Password**: The root password. Set a password for your new cluster.
+- **Password**: Set a non-blank root password of 8 to 64 characters.
+- **Client IPv4 Address**: Enter one trusted outbound IPv4 address without a prefix. Existing create workflows must supply this field before running again. The request asks for a single /32 entry. Check the effective IP access list in TiDB Cloud before loading data, since older API paths may ignore this setting.
 
 ### Execute SQL
 

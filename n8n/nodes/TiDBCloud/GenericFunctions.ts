@@ -1,6 +1,8 @@
+import { isIPv4 } from 'net';
 import {
 	ICredentialDataDecryptedObject, ICredentialTestFunctions,
 	IDataObject,
+	IExecuteFunctions,
 	ILoadOptionsFunctions,
 	INodeExecutionData, INodeListSearchItems,
 	INodeListSearchResult, NodeApiError,
@@ -8,7 +10,6 @@ import {
 
 import { escapeId } from 'mysql2';
 import mysql2 from 'mysql2/promise';
-import {IExecuteFunctions} from "n8n-core";
 import { HttpMethod, request, RequestOptions } from 'urllib';
 
 export function escapeIdentifier(identifier: string): string {
@@ -181,26 +182,26 @@ async function getConnParaByTiDBCloudApi(this: IExecuteFunctions | ILoadOptionsF
 }
 
 export async function createCluster(this: IExecuteFunctions) {
-	let projectId;
-	let clusterName;
-	let region;
-	let password;
+	const projectId = (this.getNodeParameter('project', 0) as IDataObject)?.value;
+	const clusterName = this.getNodeParameter('clusterName', 0);
+	const region = this.getNodeParameter('region', 0);
+	const password = this.getNodeParameter('password', 0);
+	const clientIp = this.getNodeParameter('clientIp', 0, '');
 
-	try {
-		projectId = (this.getNodeParameter('project', 0) as IDataObject).value;
-		clusterName  = (this.getNodeParameter('clusterName', 0) as IDataObject);
-		region  = (this.getNodeParameter('region', 0) as IDataObject);
-		password  = (this.getNodeParameter('password', 0) as IDataObject);
-		if (projectId === '') {
-			throw new Error("Please set parameter");
-		}
-	} catch (error) {
-		throw new NodeApiError(this.getNode(), error);
+	if (typeof projectId !== 'string' || !/^[1-9][0-9]*$/.test(projectId)) {
+		throw new Error('Invalid project ID');
 	}
-
-	// @ts-ignore
-	if (!checkClusterName(clusterName)){
-		throw new Error("Invalid cluster name");
+	if (typeof clusterName !== 'string' || !checkClusterName(clusterName)) {
+		throw new Error('Invalid cluster name');
+	}
+	if (typeof region !== 'string' || !['us-west-2', 'us-east-1', 'ap-southeast-1', 'ap-northeast-1', 'eu-central-1'].includes(region)) {
+		throw new Error('Invalid cluster region');
+	}
+	if (typeof password !== 'string' || !password.trim() || password.length < 8 || password.length > 64) {
+		throw new Error('A non-blank root password of 8 to 64 characters is required');
+	}
+	if (typeof clientIp !== 'string' || !isIPv4(clientIp) || clientIp === '0.0.0.0') {
+		throw new Error('Enter the IPv4 address of the client that will connect to the cluster');
 	}
 
 	const body = {
@@ -210,6 +211,7 @@ export async function createCluster(this: IExecuteFunctions) {
 		region,
 		config: {
 			root_password: password,
+			ip_access_list: [{ cidr: `${clientIp}/32` }],
 		},
 	};
 	const createClusterUrl = `https://api.tidbcloud.com/api/v1beta/projects/${projectId}/clusters`;

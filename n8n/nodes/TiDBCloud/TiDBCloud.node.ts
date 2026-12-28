@@ -3,6 +3,7 @@ import {
 	ICredentialsDecrypted,
 	ICredentialTestFunctions,
 	IDataObject,
+	IExecuteFunctions,
 	INodeCredentialTestResult,
 	INodeExecutionData,
 	INodeType,
@@ -23,7 +24,6 @@ import {
 	searchUser,
 	tiDBCloudAuth,
 } from './GenericFunctions';
-import { IExecuteFunctions } from 'n8n-core';
 
 export class TiDBCloud implements INodeType {
 	description: INodeTypeDescription = {
@@ -255,7 +255,17 @@ export class TiDBCloud implements INodeType {
 					},
 				},
 				default: '',
-				description: 'Set your new cluster password',
+				required: true,
+				description: 'Set a non-blank root password of 8 to 64 characters',
+			},
+			{
+				displayName: 'Client IPv4 Address',
+				name: 'clientIp',
+				type: 'string',
+				displayOptions: { show: { operation: ['createServerlessCluster'] } },
+				default: '',
+				required: true,
+				description: 'The outbound IPv4 address to request in the cluster IP access list',
 			},
 
 			// ----------------------------------

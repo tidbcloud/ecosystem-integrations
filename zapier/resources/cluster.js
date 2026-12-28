@@ -1,3 +1,4 @@
+const { isIPv4 } = require('net')
 const request = require('../tidb_client/TiDBCloudClient')
 // get a list of clusters
 const performList = async (z, bundle) => {
@@ -30,13 +31,30 @@ const performSearch = async (z, bundle) => {
 
 // creates a new cluster
 const performCreate = async (z, bundle) => {
+  const { projectId, clusterName, region, tidbPassword, clientIp } = bundle.inputData
+  if (typeof projectId !== 'string' || !/^[1-9][0-9]*$/.test(projectId)) {
+    throw new Error('Invalid project ID')
+  }
+  if (typeof clusterName !== 'string' || !/^[A-Za-z0-9][-A-Za-z0-9]{2,62}[A-Za-z0-9]$/.test(clusterName)) {
+    throw new Error('Invalid cluster name')
+  }
+  if (!['us-west-2', 'us-east-1', 'ap-southeast-1', 'ap-northeast-1', 'eu-central-1'].includes(region)) {
+    throw new Error('Invalid cluster region')
+  }
+  if (typeof tidbPassword !== 'string' || !tidbPassword.trim() || tidbPassword.length < 8 || tidbPassword.length > 64) {
+    throw new Error('A non-blank root password of 8 to 64 characters is required')
+  }
+  if (typeof clientIp !== 'string' || !isIPv4(clientIp) || clientIp === '0.0.0.0') {
+    throw new Error('Enter the IPv4 address of the client that will connect to the cluster')
+  }
   const body = {
-    name: bundle.inputData.clusterName,
+    name: clusterName,
     cluster_type: 'DEVELOPER',
     cloud_provider: 'AWS',
-    region: bundle.inputData.region,
+    region,
     config: {
-      root_password: bundle.inputData.tidbPassword,
+      root_password: tidbPassword,
+      ip_access_list: [{ cidr: `${clientIp}/32` }],
     },
   }
   const response = await request(
@@ -116,6 +134,13 @@ module.exports = {
           type: 'password',
           required: true,
           label: 'Serverless Tier Password',
+          helpText: 'Set a non-blank root password of 8 to 64 characters.',
+        },
+        {
+          key: 'clientIp',
+          label: 'Client IPv4 Address',
+          required: true,
+          helpText: 'The outbound IPv4 address to request in the cluster IP access list.',
         },
       ],
       perform: performCreate,

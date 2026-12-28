@@ -31,7 +31,8 @@ describe('resources.cluster', () => {
         projectId: process.env.TEST_PROJECTID,
         clusterName: clusterName,
         region: 'ap-southeast-1',
-        tidbPassword: '12345678',
+        tidbPassword: process.env.TEST_CLUSTER_PASSWORD,
+        clientIp: process.env.TEST_CLIENT_IP,
       },
       authData: {
         username: process.env.TEST_PUBLIC_KEY,

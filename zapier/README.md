@@ -77,3 +77,9 @@ zapier promote ${version}
 ```
  zapier migrate ${old_version} ${new_version}
 ```
+
+## Create Cluster
+
+Set a non-blank root password of 8 to 64 characters and supply **Client IPv4 Address** in new and existing Zaps. Enter one trusted outbound IPv4 address without a prefix. The request asks for a single /32 entry. Check the effective IP access list in TiDB Cloud before loading data, since older API paths may ignore this setting.
+
+The live create test requires `TEST_CLIENT_IP` and `TEST_CLUSTER_PASSWORD` in addition to the API credentials and project ID. Use a disposable test project.

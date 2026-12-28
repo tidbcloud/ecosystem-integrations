@@ -87,6 +87,25 @@ async function main() {
 		return preparedCalls[0] || calls[0];
 	};
 	try {
+		const createParams = {
+			project: { value: '123' }, clusterName: 'Test1', region: 'us-west-2', clientIp: '192.0.2.10',
+		};
+		const creates = [];
+		urllib.request = async (url, options) => {
+			creates.push(options.data.config);
+			return { status: 200, data: { id: '123' } };
+		};
+		for (const invalid of [
+			{ password: '' }, { password: '        ' }, { password: 'short' }, { password: 'a'.repeat(65) },
+			{ clientIp: undefined }, { clientIp: '0.0.0.0/0' }, { clientIp: '999.0.0.1' },
+			{ region: 'unknown' }, { clusterName: 'bad!' }, { project: { value: '../' } },
+		]) {
+			await assert.rejects(functions.createCluster.call(context({ ...createParams, ...invalid })));
+		}
+		assert.equal(creates.length, 0);
+		await functions.createCluster.call(context(createParams));
+		assert.deepEqual(creates, [{ root_password: parameters.password, ip_access_list: [{ cidr: '192.0.2.10/32' }] }]);
+
 		mysql.createConnection = async options => {
 			connectionOptions = options;
 			return connection;
