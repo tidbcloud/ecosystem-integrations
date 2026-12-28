@@ -1,0 +1,100 @@
+/* globals beforeEach, expect, jest, test */
+jest.mock('../../tidb_client/PromiseClient', () => jest.fn())
+const sdkErrors = require('zapier-platform-core/src/errors')
+const query = require('../../tidb_client/PromiseClient')
+const cluster = require('../../resources/cluster')
+const database = require('../../resources/database')
+const table = require('../../resources/table')
+
+const z = { errors: { Error }, request: jest.fn(), console: { log: jest.fn() } }
+const run = (perform, input) => perform(z, {
+  authData: {},
+  inputData: { projectId: '9007199254740993', clusterName: 'Ab-1', tidbPassword: 'sentinel', ...input },
+})
+const create = cluster.create.operation.perform
+
+beforeEach(() => {
+  jest.resetAllMocks()
+  z.request.mockResolvedValue({ status: 200, data: { id: 1, items: [] } })
+  query.mockResolvedValue([[], undefined])
+})
+
+test('create validates names without coercion or trimming before sending', async () => {
+  for (const clusterName of ['abc', '-abc', 'abc-', 'ab c', 'abcd\n', '中文ab', 'a'.repeat(65), ['abcd'], 1234, null]) {
+    await expect(run(create, { clusterName })).rejects.toThrow('Invalid cluster name')
+    expect(z.console.log).toHaveBeenLastCalledWith('create_cluster', 'validation_failed')
+  }
+  expect(z.request).not.toHaveBeenCalled()
+  for (const clusterName of ['Ab-1', 'a'.repeat(64)]) {
+    await expect(run(create, { clusterName })).resolves.toEqual({ id: 1, name: clusterName })
+    expect(z.request).toHaveBeenLastCalledWith(expect.objectContaining({
+      method: 'POST', url: 'https://api.tidbcloud.com/api/v1beta/projects/9007199254740993/clusters',
+      body: expect.objectContaining({ name: clusterName }),
+    }))
+    expect(z.console.log).toHaveBeenLastCalledWith('create_cluster', 'accepted')
+  }
+})
+
+test('IDs are single path segments on browse, create and connection lookups', async () => {
+  for (const projectId of [undefined, '', '..', 'a/b', 'a?b', 'a#b', '%2f', ['abc'], -1, 2 ** 53]) {
+    for (const perform of [cluster.list.operation.perform, cluster.search.operation.perform, create]) {
+      await expect(run(perform, { projectId })).rejects.toThrow('Invalid project ID')
+    }
+  }
+  expect(z.console.log.mock.calls).toEqual(Array(10).fill(['create_cluster', 'validation_failed']))
+  for (const resource of [database, table]) {
+    const fields = resource.create.operation.inputFields.find(field => typeof field === 'function')
+    await expect(run(fields, { projectId: '..', clusterId: 1 })).rejects.toThrow('Invalid project ID')
+    await expect(run(fields, { clusterId: 'a/b' })).rejects.toThrow('Invalid cluster ID')
+  }
+  expect(z.request).not.toHaveBeenCalled()
+})
+
+test('listing does not grant create access or retry a denied POST', async () => {
+  await run(cluster.list.operation.perform, { projectId: 42 })
+  expect(z.request.mock.calls[0][0].url).toMatch(/projects\/42\/clusters$/)
+  const denied = new sdkErrors.ResponseError({
+    status: 403, headers: new Map(), request: { url: 'private' }, content: 'private response',
+  })
+  z.request.mockRejectedValueOnce(denied)
+  await expect(run(create, { projectId: 42 })).rejects.toBe(denied)
+  expect(z.request).toHaveBeenCalledTimes(2)
+  expect(z.console.log.mock.calls).toEqual([['create_cluster', 'rejected']])
+})
+
+test.each([
+  [new sdkErrors.Error('private', 'AuthenticationError', 401), 'rejected'],
+  [new sdkErrors.ResponseError({ status: 503, headers: new Map(), request: {} }), 'unknown'],
+  [new sdkErrors.ResponseError({ status: 408, headers: new Map(), request: {} }), 'unknown'],
+  [Object.assign(new Error('private'), { code: 'ETIMEDOUT' }), 'unknown'],
+  [Object.assign(new Error('malformed'), { name: 'ResponseError' }), 'unknown'],
+  [new Error('{"status":403}'), 'unknown'],
+])('preserve thrown error and emit one safe outcome %#', async (error, outcome) => {
+  z.request.mockRejectedValueOnce(error)
+  await expect(run(create)).rejects.toBe(error)
+  expect(z.request).toHaveBeenCalledTimes(1)
+  expect(z.console.log.mock.calls).toEqual([['create_cluster', outcome]])
+})
+
+test.each([[202, 'accepted'], [403, 'rejected'], [503, 'unknown'], [undefined, 'unknown']])(
+  'audit resolved status %s without changing the returned object', async (status, outcome) => {
+    z.request.mockResolvedValueOnce({ status, data: { id: 123 } })
+    z.console.log.mockRejectedValueOnce(new Error('unavailable'))
+    await expect(run(create)).resolves.toEqual({ id: 123, name: 'Ab-1' })
+    expect(z.request).toHaveBeenCalledTimes(1)
+    expect(z.console.log.mock.calls).toEqual([['create_cluster', outcome]])
+  },
+)
+
+test.each([[database, 'create_database'], [table, 'create_table']])('audit only action and outcome for $key', async (resource, action) => {
+  const perform = resource.create.operation.perform
+  const input = { database: 'private_name', tableDDL: 'author statement' }
+  await run(perform, input)
+  if (resource === table) expect(query.mock.calls[0][5]).toBe(input.tableDDL)
+  query.mockResolvedValueOnce([undefined, 'private error'])
+  await expect(run(perform, input)).rejects.toThrow()
+  expect(z.console.log.mock.calls).toEqual([[action, 'success'], [action, 'failure']])
+  z.console.log.mockRejectedValueOnce(new Error('logger unavailable'))
+  await run(perform, input)
+  expect(query).toHaveBeenCalledTimes(3)
+})

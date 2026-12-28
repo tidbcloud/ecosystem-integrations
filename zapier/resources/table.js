@@ -1,3 +1,5 @@
+const pathId = require('../tidb_client/pathId')
+const auditCreate = require('../tidb_client/auditCreate')
 // get a list of tables
 const query = require('../tidb_client/PromiseClient')
 const request = require('../tidb_client/TiDBCloudClient')
@@ -76,7 +78,7 @@ const computedFields = async (z, bundle) => {
   }
   const response = await request(
     z,
-    `https://api.tidbcloud.com/api/v1beta/projects/${bundle.inputData.projectId}/clusters/${bundle.inputData.clusterId}`,
+    `https://api.tidbcloud.com/api/v1beta/projects/${pathId(z, bundle.inputData.projectId, 'project')}/clusters/${pathId(z, bundle.inputData.clusterId, 'cluster')}`,
     bundle.authData.username,
     bundle.authData.password,
   )
@@ -183,10 +185,10 @@ module.exports = {
           key: 'tableDDL',
           required: true,
           label: 'Table DDL',
-          helpText: 'The DDL of the table you want to create.',
+          helpText: 'Runs SQL with the configured database user’s privileges. Use only trusted, author-controlled DDL.',
         },
       ],
-      perform: performCreate,
+      perform: auditCreate('create_table', performCreate),
     },
   },
 
