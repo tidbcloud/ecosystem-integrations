@@ -78,7 +78,9 @@ const computedFields = async (z, bundle) => {
   }
   const response = await request(
     z,
-    `https://api.tidbcloud.com/api/v1beta/projects/${pathId(z, bundle.inputData.projectId, 'project')}/clusters/${pathId(z, bundle.inputData.clusterId, 'cluster')}`,
+    `https://api.tidbcloud.com/api/v1beta/projects/${pathId(z, bundle.inputData.projectId, 'project')}/clusters/${
+      pathId(z, bundle.inputData.clusterId, 'cluster')
+    }`,
     bundle.authData.username,
     bundle.authData.password,
   )
