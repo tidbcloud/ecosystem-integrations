@@ -1,3 +1,5 @@
+const pathId = require('../tidb_client/pathId')
+const auditCreate = require('../tidb_client/auditCreate')
 const escapeIdentifier = require('../tidb_client/escapeIdentifier')
 // get a list of databases
 const query = require('../tidb_client/PromiseClient')
@@ -76,7 +78,9 @@ const computedFields = async (z, bundle) => {
   }
   const response = await request(
     z,
-    `https://api.tidbcloud.com/api/v1beta/projects/${bundle.inputData.projectId}/clusters/${bundle.inputData.clusterId}`,
+    `https://api.tidbcloud.com/api/v1beta/projects/${pathId(z, bundle.inputData.projectId, 'project')}/clusters/${
+      pathId(z, bundle.inputData.clusterId, 'cluster')
+    }`,
     bundle.authData.username,
     bundle.authData.password,
   )
@@ -153,7 +157,7 @@ module.exports = {
           helpText: 'The database you want to create, ignore if exists',
         },
       ],
-      perform: performCreate,
+      perform: auditCreate('create_database', performCreate),
       sample: {
         id: 1,
         name: 'test',
