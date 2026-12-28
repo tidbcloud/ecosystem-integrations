@@ -7,10 +7,11 @@ const database = require('../../resources/database')
 const table = require('../../resources/table')
 
 const z = { errors: { Error }, request: jest.fn(), console: { log: jest.fn() } }
-const run = (perform, input) => perform(z, {
-  authData: {},
-  inputData: { projectId: '9007199254740993', clusterName: 'Ab-1', tidbPassword: 'sentinel', ...input },
-})
+const run = (perform, input) =>
+  perform(z, {
+    authData: {},
+    inputData: { projectId: '9007199254740993', clusterName: 'Ab-1', tidbPassword: 'sentinel', ...input },
+  })
 const create = cluster.create.operation.perform
 
 beforeEach(() => {
@@ -28,7 +29,8 @@ test('create validates names without coercion or trimming before sending', async
   for (const clusterName of ['Ab-1', 'a'.repeat(64)]) {
     await expect(run(create, { clusterName })).resolves.toEqual({ id: 1, name: clusterName })
     expect(z.request).toHaveBeenLastCalledWith(expect.objectContaining({
-      method: 'POST', url: 'https://api.tidbcloud.com/api/v1beta/projects/9007199254740993/clusters',
+      method: 'POST',
+      url: 'https://api.tidbcloud.com/api/v1beta/projects/9007199254740993/clusters',
       body: expect.objectContaining({ name: clusterName }),
     }))
     expect(z.console.log).toHaveBeenLastCalledWith('create_cluster', 'accepted')
@@ -54,7 +56,10 @@ test('listing does not grant create access or retry a denied POST', async () => 
   await run(cluster.list.operation.perform, { projectId: 42 })
   expect(z.request.mock.calls[0][0].url).toMatch(/projects\/42\/clusters$/)
   const denied = new sdkErrors.ResponseError({
-    status: 403, headers: new Map(), request: { url: 'private' }, content: 'private response',
+    status: 403,
+    headers: new Map(),
+    request: { url: 'private' },
+    content: 'private response',
   })
   z.request.mockRejectedValueOnce(denied)
   await expect(run(create, { projectId: 42 })).rejects.toBe(denied)
@@ -77,7 +82,8 @@ test.each([
 })
 
 test.each([[202, 'accepted'], [403, 'rejected'], [503, 'unknown'], [undefined, 'unknown']])(
-  'audit resolved status %s without changing the returned object', async (status, outcome) => {
+  'audit resolved status %s without changing the returned object',
+  async (status, outcome) => {
     z.request.mockResolvedValueOnce({ status, data: { id: 123 } })
     z.console.log.mockRejectedValueOnce(new Error('unavailable'))
     await expect(run(create)).resolves.toEqual({ id: 123, name: 'Ab-1' })
@@ -86,15 +92,18 @@ test.each([[202, 'accepted'], [403, 'rejected'], [503, 'unknown'], [undefined, '
   },
 )
 
-test.each([[database, 'create_database'], [table, 'create_table']])('audit only action and outcome for $key', async (resource, action) => {
-  const perform = resource.create.operation.perform
-  const input = { database: 'private_name', tableDDL: 'author statement' }
-  await run(perform, input)
-  if (resource === table) expect(query.mock.calls[0][5]).toBe(input.tableDDL)
-  query.mockResolvedValueOnce([undefined, 'private error'])
-  await expect(run(perform, input)).rejects.toThrow()
-  expect(z.console.log.mock.calls).toEqual([[action, 'success'], [action, 'failure']])
-  z.console.log.mockRejectedValueOnce(new Error('logger unavailable'))
-  await run(perform, input)
-  expect(query).toHaveBeenCalledTimes(3)
-})
+test.each([[database, 'create_database'], [table, 'create_table']])(
+  'audit only action and outcome for $key',
+  async (resource, action) => {
+    const perform = resource.create.operation.perform
+    const input = { database: 'private_name', tableDDL: 'author statement' }
+    await run(perform, input)
+    if (resource === table) expect(query.mock.calls[0][5]).toBe(input.tableDDL)
+    query.mockResolvedValueOnce([undefined, 'private error'])
+    await expect(run(perform, input)).rejects.toThrow()
+    expect(z.console.log.mock.calls).toEqual([[action, 'success'], [action, 'failure']])
+    z.console.log.mockRejectedValueOnce(new Error('logger unavailable'))
+    await run(perform, input)
+    expect(query).toHaveBeenCalledTimes(3)
+  },
+)
