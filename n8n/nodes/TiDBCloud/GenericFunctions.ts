@@ -51,7 +51,8 @@ export async function tiDBCloudApiRequest(
 	headers: any = {},
 	// tslint:disable-next-line:no-any
 	body: any = {},
-	keySet?: ICredentialDataDecryptedObject): Promise<IDataObject> {
+	keySet?: ICredentialDataDecryptedObject,
+	onStatus?: (status: number) => void): Promise<IDataObject> {
 	let publicKey;
 	let privateKey;
 
@@ -76,6 +77,7 @@ export async function tiDBCloudApiRequest(
 	};
 
 	const response = await request(uri, options);
+	onStatus?.(response.status);
 	if (response.status !== 200) {
 		throw new Error(JSON.stringify(response.data));
 	}
@@ -99,6 +101,12 @@ export async function searchProject(this: ILoadOptionsFunctions): Promise<INodeL
 	return { results };
 }
 
+function pathId(id: unknown, kind: 'project' | 'cluster'): string {
+	if (typeof id === 'string' && /^[A-Za-z0-9_-]+$/.test(id)) return id;
+	if (typeof id === 'number' && Number.isSafeInteger(id) && id >= 0) return String(id);
+	throw new Error(`Invalid ${kind} ID`);
+}
+
 export async function searchCluster(this: ILoadOptionsFunctions): Promise<INodeListSearchResult> {
 	let projectId;
 
@@ -111,7 +119,7 @@ export async function searchCluster(this: ILoadOptionsFunctions): Promise<INodeL
 		throw new NodeApiError(this.getNode(), error);
 	}
 
-	const getClustersUrl = `https://api.tidbcloud.com/api/v1beta/projects/${projectId}/clusters?page=1&page_size=100`;
+	const getClustersUrl = `https://api.tidbcloud.com/api/v1beta/projects/${pathId(projectId, 'project')}/clusters?page=1&page_size=100`;
 	const response: IDataObject = await tiDBCloudApiRequest.call(this, getClustersUrl, 'GET');
 	const results = (response.items as IDataObject[]).map(r => ({
 		name: r.name as string,
@@ -135,7 +143,7 @@ export async function searchUser(this: ILoadOptionsFunctions): Promise<INodeList
 		throw new NodeApiError(this.getNode(), error);
 	}
 
-	const getUserUrl = `https://api.tidbcloud.com/api/v1beta/projects/${projectId}/clusters/${clusterId}`;
+	const getUserUrl = `https://api.tidbcloud.com/api/v1beta/projects/${pathId(projectId, 'project')}/clusters/${pathId(clusterId, 'cluster')}`;
 	const response: IDataObject = await tiDBCloudApiRequest.call(this, getUserUrl, 'GET');
 	const default_user = ((response.status as IDataObject).connection_strings as IDataObject).default_user;
 	const results = [{
@@ -166,7 +174,7 @@ async function getConnParaByTiDBCloudApi(this: IExecuteFunctions | ILoadOptionsF
 		throw new NodeApiError(this.getNode(), error);
 	}
 
-	const getClusterUrl = `https://api.tidbcloud.com/api/v1beta/projects/${projectId}/clusters/${clusterId}`;
+	const getClusterUrl = `https://api.tidbcloud.com/api/v1beta/projects/${pathId(projectId, 'project')}/clusters/${pathId(clusterId, 'cluster')}`;
 	const response: IDataObject = await tiDBCloudApiRequest.call(this, getClusterUrl, 'GET');
 	const connectionString = (response.status as IDataObject).connection_strings as IDataObject;
 	const credentials = {
@@ -181,7 +189,9 @@ async function getConnParaByTiDBCloudApi(this: IExecuteFunctions | ILoadOptionsF
 	return credentials;
 }
 
-export async function createCluster(this: IExecuteFunctions) {
+export type CreateOutcome = 'validation_failed' | 'rejected' | 'accepted' | 'unknown';
+
+export async function createCluster(this: IExecuteFunctions, audit: { outcome: CreateOutcome } = { outcome: 'unknown' }) {
 	let projectId;
 	let clusterName;
 	let region;
@@ -189,19 +199,16 @@ export async function createCluster(this: IExecuteFunctions) {
 
 	try {
 		projectId = (this.getNodeParameter('project', 0) as IDataObject).value;
-		clusterName  = (this.getNodeParameter('clusterName', 0) as IDataObject);
+		clusterName = this.getNodeParameter('clusterName', 0);
 		region  = (this.getNodeParameter('region', 0) as IDataObject);
 		password  = (this.getNodeParameter('password', 0) as IDataObject);
-		if (projectId === '') {
-			throw new Error("Please set parameter");
-		}
 	} catch (error) {
 		throw new NodeApiError(this.getNode(), error);
 	}
 
-	// @ts-ignore
-	if (!checkClusterName(clusterName)){
-		throw new Error("Invalid cluster name");
+	audit.outcome = 'validation_failed';
+	if (typeof clusterName !== 'string' || !checkClusterName(clusterName)) {
+		throw new Error('Invalid cluster name');
 	}
 
 	const body = {
@@ -213,8 +220,14 @@ export async function createCluster(this: IExecuteFunctions) {
 			root_password: password,
 		},
 	};
-	const createClusterUrl = `https://api.tidbcloud.com/api/v1beta/projects/${projectId}/clusters`;
-	return await tiDBCloudApiRequest.call(this, createClusterUrl, 'POST', {}, body);
+	const createClusterUrl = `https://api.tidbcloud.com/api/v1beta/projects/${pathId(projectId, 'project')}/clusters`;
+	audit.outcome = 'unknown';
+	return await tiDBCloudApiRequest.call(this, createClusterUrl, 'POST', {}, body, undefined, (status: number) => {
+		// Record HTTP acceptance independently of the existing 200-only workflow result.
+		if (!Number.isInteger(status)) return;
+		if (status >= 200 && status < 300) audit.outcome = 'accepted';
+		if (status >= 400 && status < 500 && status !== 408) audit.outcome = 'rejected';
+	});
 }
 
 function checkClusterName(clusterName: string): boolean {

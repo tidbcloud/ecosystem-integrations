@@ -1,9 +1,11 @@
+const pathId = require('../tidb_client/pathId')
+const auditCreate = require('../tidb_client/auditCreate')
 const request = require('../tidb_client/TiDBCloudClient')
 // get a list of clusters
 const performList = async (z, bundle) => {
   const response = await request(
     z,
-    `https://api.tidbcloud.com/api/v1beta/projects/${bundle.inputData.projectId}/clusters`,
+    `https://api.tidbcloud.com/api/v1beta/projects/${pathId(z, bundle.inputData.projectId, 'project')}/clusters`,
     bundle.authData.username,
     bundle.authData.password,
   )
@@ -14,7 +16,7 @@ const performList = async (z, bundle) => {
 const performSearch = async (z, bundle) => {
   const response = await request(
     z,
-    `https://api.tidbcloud.com/api/v1beta/projects/${bundle.inputData.projectId}/clusters`,
+    `https://api.tidbcloud.com/api/v1beta/projects/${pathId(z, bundle.inputData.projectId, 'project')}/clusters`,
     bundle.authData.username,
     bundle.authData.password,
   )
@@ -28,10 +30,30 @@ const performSearch = async (z, bundle) => {
   return []
 }
 
-// creates a new cluster
-const performCreate = async (z, bundle) => {
+const rejected = status => Number.isInteger(status) && status >= 400 && status < 500 && status !== 408
+
+// Zapier core 12 serializes the HTTP status into these errors. Never log the payload.
+const isRejected = error => {
+  try {
+    if (error.name !== 'ResponseError' && error.name !== 'AppError') return false
+    return rejected(JSON.parse(error.message).status)
+  } catch {
+    return false
+  }
+}
+
+const performCreate = async (z, bundle, audit) => {
+  audit.outcome = 'unknown'
+  const { projectId, clusterName } = bundle.inputData
+  audit.outcome = 'validation_failed'
+  if (typeof clusterName !== 'string' || !/^[A-Za-z0-9][-A-Za-z0-9]{2,62}[A-Za-z0-9]$/.test(clusterName)) {
+    throw new z.errors.Error('Invalid cluster name')
+  }
+
+  const url = `https://api.tidbcloud.com/api/v1beta/projects/${pathId(z, projectId, 'project')}/clusters`
+  audit.outcome = 'unknown'
   const body = {
-    name: bundle.inputData.clusterName,
+    name: clusterName,
     cluster_type: 'DEVELOPER',
     cloud_provider: 'AWS',
     region: bundle.inputData.region,
@@ -39,17 +61,19 @@ const performCreate = async (z, bundle) => {
       root_password: bundle.inputData.tidbPassword,
     },
   }
-  const response = await request(
-    z,
-    `https://api.tidbcloud.com/api/v1beta/projects/${bundle.inputData.projectId}/clusters`,
-    bundle.authData.username,
-    bundle.authData.password,
-    'POST',
-    body,
-  )
+  let response
+  try {
+    response = await request(z, url, bundle.authData.username, bundle.authData.password, 'POST', body)
+  } catch (error) {
+    if (isRejected(error)) audit.outcome = 'rejected'
+    throw error
+  }
+  const status = response?.status
+  if (Number.isInteger(status) && status >= 200 && status < 300) audit.outcome = 'accepted'
+  if (rejected(status)) audit.outcome = 'rejected'
   return {
     id: response.data.id,
-    name: bundle.inputData.clusterName,
+    name: clusterName,
   }
 }
 
@@ -98,6 +122,7 @@ module.exports = {
           key: 'clusterName',
           required: true,
           label: 'Cluster Name',
+          helpText: 'Use 4–64 ASCII letters, digits or hyphens. Start and end with a letter or digit.',
         },
         {
           key: 'region',
@@ -118,7 +143,7 @@ module.exports = {
           label: 'Serverless Tier Password',
         },
       ],
-      perform: performCreate,
+      perform: auditCreate('create_cluster', performCreate),
       sample: {
         id: 1,
         name: 'test',

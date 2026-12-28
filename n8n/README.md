@@ -26,6 +26,10 @@ Create a [TiDB Cloud](https://tidbcloud.com/) account.
 
 For more information, see [TiDB Cloud API Overview](/tidb-cloud/api-overview.md).
 
+Listing projects or clusters only tests read access. TiDB Cloud authorizes creation separately for the selected project. Keep large IDs as strings. Cluster names must contain 4–64 ASCII letters, digits or hyphens and start and end with a letter or digit.
+
+Cluster creation logs only the action and its outcome on a best-effort basis. Check service audit records for the actor, target and final state. Workflow outputs can contain API errors, so restrict access to execution history.
+
 ## Support Operation
 
 TiDB Cloud Node acts as a [regular node](https://docs.n8n.io/workflows/nodes/#regular-nodes), and only supports the following five operations.
