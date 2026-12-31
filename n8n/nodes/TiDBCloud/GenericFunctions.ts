@@ -223,8 +223,9 @@ export async function createCluster(this: IExecuteFunctions, audit: { outcome: C
 	const project = pathId(projectId, 'project');
 	const credentials = await this.getCredentials('tiDBCloudApi');
 	// Only an explicit credential setting restricts provider permissions.
-	const scope = credentials.provisioningProject;
-	if (scope !== undefined && scope !== '' && (scope === 'none' || scope !== project)) {
+	const configured = credentials.provisioningProject;
+	const scope = typeof configured === 'string' ? configured.trim() : configured;
+	if (configured !== undefined && configured !== '' && (scope === 'none' || scope !== project)) {
 		audit.outcome = 'denied';
 		throw new Error('Cluster creation outside the connection scope');
 	}

@@ -5,20 +5,29 @@ module.exports = (z, ddl, scoped) => {
     throw new z.errors.Error('Expected a single CREATE TABLE statement')
   }
   if (typeof ddl !== 'string') invalid()
-  const sql = ddl.trim().replace(/;$/, '').trimEnd()
+  const sql = ddl.trim()
+  let terminator = -1
+  let definitionStarted = false
   let shape = ''
   for (let i = 0; i < sql.length; i++) {
     const ch = sql[i]
-    if (ch === ';') invalid()
+
     if (ch === '/' && sql[i + 1] === '*') {
-      if (/^\/\*(?:!|T!|M!)/i.test(sql.slice(i, i + 4))) invalid()
+      // TiDB emits executable comments in SHOW CREATE TABLE. Before the
+      // column list they could qualify the target with another database.
+      const executable = /^\/\*(?:!|T!|M!)/i.test(sql.slice(i, i + 4))
+      if (executable && (!definitionStarted || terminator !== -1)) invalid()
       const end = sql.indexOf('*/', i + 2)
       if (end === -1) invalid()
       i = end + 1
       shape += ' '
-    } else if (ch === '#' || sql.startsWith('-- ', i)) {
+    } else if (ch === '#' || (sql.startsWith('--', i) && /[\x00-\x20]/.test(sql[i + 2]))) {
       while (i < sql.length && sql[i] !== '\n' && sql[i] !== '\r') i++
       shape += ' '
+    } else if (terminator !== -1) {
+      if (!/\s/.test(ch)) invalid()
+    } else if (ch === ';') {
+      terminator = i
     } else if (ch === "'" || ch === '"' || ch === '`') {
       while (++i < sql.length) {
         if (sql[i] === '\\' && ch !== '`') i++
@@ -28,12 +37,13 @@ module.exports = (z, ddl, scoped) => {
       if (i >= sql.length) invalid()
       shape += ch === '`' ? 'identifier' : '?'
     } else {
+      if (ch === '(') definitionStarted = true
       shape += ch
     }
   }
-  const prefix = /^\s*create\s+(?:temporary\s+)?table\s+(?:if\s+not\s+exists\s+)?/i.exec(shape)
+  const prefix = /^\s*create\s+(?:(?:global\s+)?temporary\s+)?table\s+(?:if\s+not\s+exists\s+)?/i.exec(shape)
   if (!prefix) invalid()
   // A scoped action must not override the connection's database.
   if (scoped && !/^[\w$\u0080-\uffff]+\s*\(/.test(shape.slice(prefix[0].length))) invalid()
-  return sql
+  return terminator === -1 ? sql : sql.slice(0, terminator).trimEnd()
 }

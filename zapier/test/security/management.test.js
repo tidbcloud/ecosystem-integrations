@@ -115,8 +115,13 @@ test('create table rejects unrelated or multiple statements', async () => {
       'DROP TABLE users',
       'CREATE TABLE users (id INT); DROP TABLE users',
       "CREATE TABLE users (name VARCHAR(30) DEFAULT 'ok'); DROP TABLE users",
-      'CREATE TABLE users (id INT) /*T! SELECT (1) */',
-      'CREATE TABLE users (id INT) /*! SELECT (1) */',
+      'CREATE TABLE users (id INT); /*T! SELECT (1) */',
+      'CREATE TABLE users (id INT); /*! SELECT (1) */',
+      'CREATE TABLE users (id INT); /* done */ DROP TABLE users',
+      'CREATE TABLE users (id INT); -- done\nDROP TABLE users',
+      'CREATE TABLE users (id INT);;',
+      'CREATE TABLE s1 /*T! .x */ (id INT)',
+      'CREATE TABLE `s(1` /* ( */ /*! .x */ (id INT)',
       "CREATE TABLE users (name VARCHAR(20) DEFAULT 'unfinished)",
       'CREATE TABLE users (id INT) /* unfinished',
       ['CREATE TABLE users (id INT)'],
@@ -129,6 +134,8 @@ test('create table rejects unrelated or multiple statements', async () => {
 
 test.each([
   'CREATE TABLE t (id INT) ENGINE=InnoDB',
+  'CREATE GLOBAL TEMPORARY TABLE t (id INT) ON COMMIT DELETE ROWS',
+  'CREATE TABLE t (id BIGINT /*T![auto_rand] AUTO_RANDOM(5) */ PRIMARY KEY)',
   "CREATE TABLE t (name VARCHAR(10) DEFAULT 'ok')",
   "CREATE TABLE t (name VARCHAR(10) DEFAULT 'a;b''c') COMMENT='test;value'",
   'CREATE TABLE IF NOT EXISTS users (id INT(11) NOT NULL, PRIMARY KEY (id)) PARTITION BY HASH(id)',
@@ -137,6 +144,29 @@ test.each([
 ])('preserve valid DDL: %s', async ddl => {
   await run(table.create.operation.perform, { tableDDL: ddl + ' ;' })
   expect(query.mock.calls[0][5]).toBe(ddl)
+})
+
+test.each(['-- done', '# done', '/* done */', '/* done */ -- done'])('allow trailing comments: %s', async comment => {
+  const ddl = 'CREATE TABLE t (id INT)'
+  await run(table.create.operation.perform, { tableDDL: ddl + '; ' + comment })
+  expect(query.mock.calls[0][5]).toBe(ddl)
+})
+
+test('accept TiDB SHOW CREATE TABLE output without letting comments change the scoped target', async () => {
+  const ddl = [
+    'CREATE TABLE `t` (',
+    '  `id` bigint NOT NULL,',
+    '  PRIMARY KEY (`id`) /*T![clustered_index] CLUSTERED */',
+    ') ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin',
+  ].join('\n')
+  const perform = table.create.operation.perform
+  const authData = { createScope: ' table:db.example:4000/orders ' }
+  const inputData = { host: 'db.example', port: 4000, database: 'orders', tableDDL: ddl }
+  await perform(z, { authData, inputData })
+  expect(query.mock.calls[0][5]).toBe(ddl)
+  inputData.tableDDL = 'CREATE TABLE s1 /*T! .x */ (id INT)'
+  await expect(perform(z, { authData, inputData })).rejects.toThrow('Expected a single CREATE TABLE')
+  expect(query).toHaveBeenCalledTimes(1)
 })
 
 test('empty scope keeps provider authorization for existing and new connections', async () => {
@@ -155,7 +185,7 @@ test('only connection owners can scope create actions to a project or database t
     createScope: 'cluster:42',
   }
   const invoke = (perform, createScope) => perform(z, { authData: { createScope }, inputData })
-  for (const scope of ['none', 'cluster:43', 'table:db.example:4000/orders']) {
+  for (const scope of ['none', '   ', 'cluster:43', 'table:db.example:4000/orders']) {
     await expect(invoke(create, scope)).rejects.toThrow('outside the connection scope')
   }
   const addTable = table.create.operation.perform
@@ -174,7 +204,7 @@ test('only connection owners can scope create actions to a project or database t
     })).rejects.toThrow('Expected a single CREATE TABLE')
   }
   expect(query).not.toHaveBeenCalled()
-  await invoke(create, 'cluster:42')
+  await invoke(create, ' cluster:42 ')
   await invoke(addTable, 'table:db.example:4000/orders')
   await invoke(database.create.operation.perform, 'database:db.example:4000/orders')
   expect(z.request).toHaveBeenCalledTimes(1)

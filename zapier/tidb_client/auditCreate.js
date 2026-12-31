@@ -1,8 +1,10 @@
 // Scope is set by the connection owner, never by a trigger or action input.
 const allowed = (operation, bundle) => {
-  const scope = bundle.authData?.createScope
+  const configured = bundle.authData?.createScope
   // Only an explicit credential setting restricts provider permissions.
-  if (scope === undefined || scope === '') return true
+  if (configured === undefined || configured === '') return true
+  if (typeof configured !== 'string') return false
+  const scope = configured.trim()
   const { projectId, host, port, database } = bundle.inputData
   if (operation === 'create_cluster') {
     return (typeof projectId === 'string' || Number.isSafeInteger(projectId)) && scope === `cluster:${projectId}`

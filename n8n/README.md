@@ -1,5 +1,9 @@
 # n8n-nodes-tidb-cloud
 
+## 1.1.0 upgrade notes (unreleased)
+
+Use the cluster DNS name matching the TLS certificate. IP literals and certificates for another host are rejected. Check cluster names and project IDs before provisioning. The optional project restriction and creation outcome logs are described below.
+
 This is an n8n community node. It lets you use TiDB Cloud in your n8n workflows.
 
 [TiDB Cloud](https://tidbcloud.com/) is a MySQL-compatible, fully-managed Database-as-a-Service (DBaaS) that brings everything great about TiDB to your cloud and lets you focus on your applications, not the complexities of your database.
