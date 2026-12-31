@@ -18,7 +18,7 @@ jobs:
     if: ${{ github.event.workflow_run.conclusion == 'failure' }}
     steps:
       - name: Send Notification
-        uses: northwang-lucky/chatbot-webhook-client@v1.1.1
+        uses: northwang-lucky/chatbot-webhook-client@24c335b79a1d9db8ba191f89ddd66837f595dd63 # v1.1.1
         with:
           app: Lark
           webhook: ${{ secrets.NOTIFY_WEBHOOK }}

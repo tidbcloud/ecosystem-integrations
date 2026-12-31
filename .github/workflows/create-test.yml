@@ -23,7 +23,7 @@ jobs:
           persist-credentials: false
 
       - name: Set up ticloud
-        uses: tidbcloud/setup-tidbcloud-cli@v0
+        uses: tidbcloud/setup-tidbcloud-cli@8f5abeedc40290b4050635842d9e5efd75415faa # v0
         with:
           version: 0.5.2
           api_public_key: ${{ secrets.CREATE_TEST_PUBLIC_KEY }}
@@ -56,7 +56,7 @@ jobs:
           persist-credentials: false
 
       - name: Set up ticloud
-        uses: tidbcloud/setup-tidbcloud-cli@v0
+        uses: tidbcloud/setup-tidbcloud-cli@8f5abeedc40290b4050635842d9e5efd75415faa # v0
         with:
           version: 0.5.2
           api_public_key: ${{ secrets.CREATE_TEST_PUBLIC_KEY}}
@@ -114,7 +114,7 @@ jobs:
           echo "BRANCH_HOST=$(jq '.endpoints.public_endpoint.host' ${{ matrix.region }})" >> $GITHUB_ENV
 
       - name: Setup mysql
-        uses: shogo82148/actions-setup-mysql@v1
+        uses: shogo82148/actions-setup-mysql@e9b8c2c44bcbe63cf28905ab9fc8dd2ebb017abc # v1
 
       - name: Run test
         env:
