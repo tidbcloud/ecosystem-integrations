@@ -99,9 +99,10 @@ async function main() {
 			if (status instanceof Error) throw status;
 			return { status, data: { items: [], message: 'private response' } };
 		};
-		const create = async (overrides, full = false) => {
+		const create = async (overrides, full = false, provisioningProject) => {
 			const [[item]] = await TiDBCloud.prototype.execute.call({
 				...context({ operation: 'createServerlessCluster', clusterName: 'Ab-1', ...overrides }),
+				getCredentials: async () => ({ publicKey: 'test-public', privateKey: 'test-private', provisioningProject }),
 				getInputData: () => [{ json: {} }],
 				logger: { info: (...args) => events.push(args) },
 			});
@@ -123,11 +124,16 @@ async function main() {
 		assert.equal(requests.length, 0);
 		assert.deepEqual(events.splice(0), Array(invalidNames.length + invalidIds.length).fill(['create_cluster validation_failed']));
 		const project = { value: '9007199254740993' };
+		for (const scope of ['none', 'other']) {
+			assert.equal(await create({ project, provisioningProject: project.value }, false, scope), 'Failure');
+		}
+		assert.equal(requests.length, 0);
+		assert.deepEqual(events.splice(0), [['create_cluster denied'], ['create_cluster denied']]);
 		await functions.searchCluster.call({ ...context(), getCurrentNodeParameter: () => project });
 		status = 403;
 		assert.equal(await create({ project }), 'Failure');
 		status = 200;
-		assert.equal(await create({ project, clusterName: 'a'.repeat(64) }), 'Success');
+		assert.equal(await create({ project, clusterName: 'a'.repeat(64) }, false, project.value), 'Success');
 		const url = 'https://api.tidbcloud.com/api/v1beta/projects/9007199254740993/clusters';
 		assert.deepEqual(requests, [['GET', url + '?page=1&page_size=100'], ['POST', url], ['POST', url]]);
 		assert.deepEqual(events.splice(0), [['create_cluster rejected'], ['create_cluster accepted']]);

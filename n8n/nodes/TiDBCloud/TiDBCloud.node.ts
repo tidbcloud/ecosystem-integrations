@@ -14,7 +14,6 @@ import {
 import mysql2 from 'mysql2/promise';
 
 import {
-	type CreateOutcome,
 	copyInputItems,
 	createCluster,
 	createConnection,
@@ -24,6 +23,7 @@ import {
 	searchTables,
 	searchUser,
 	tiDBCloudAuth,
+	type CreateOutcome,
 } from './GenericFunctions';
 
 export class TiDBCloud implements INodeType {

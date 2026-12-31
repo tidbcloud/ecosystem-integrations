@@ -96,7 +96,7 @@ test.each([[database, 'create_database'], [table, 'create_table']])(
   'audit only action and outcome for $key',
   async (resource, action) => {
     const perform = resource.create.operation.perform
-    const input = { database: 'private_name', tableDDL: 'author statement' }
+    const input = { database: 'private_name', tableDDL: 'CREATE TABLE users (id INT)' }
     await run(perform, input)
     if (resource === table) expect(query.mock.calls[0][5]).toBe(input.tableDDL)
     query.mockResolvedValueOnce([undefined, 'private error'])
@@ -107,3 +107,55 @@ test.each([[database, 'create_database'], [table, 'create_table']])(
     expect(query).toHaveBeenCalledTimes(3)
   },
 )
+
+test('create table only accepts a local table definition', async () => {
+  const perform = table.create.operation.perform
+  for (
+    const tableDDL of [
+      'DROP TABLE users',
+      'CREATE TABLE users (id INT); DROP TABLE users',
+      'CREATE TABLE db.users (id INT)',
+      'CREATE TABLE users (id INT) AS SELECT (1)',
+      'CREATE TABLE users (id INT) /*! SELECT (1) */',
+      'CREATE TABLE users (LIKE secrets)',
+      ['CREATE TABLE users (id INT)'],
+    ]
+  ) {
+    await expect(run(perform, { tableDDL })).rejects.toThrow('Expected a single CREATE TABLE')
+  }
+  await expect(run(perform, { tableDDL: 'CREATE TABLE t (id INT) PARTITION BY HASH(id)' })).rejects.toThrow('suffix')
+  expect(query).not.toHaveBeenCalled()
+  const ddl = 'CREATE TABLE IF NOT EXISTS users (id INT(11) NOT NULL, name VARCHAR(255), PRIMARY KEY (id))'
+  await run(perform, { tableDDL: ddl + ' ;' })
+  expect(query.mock.calls[0][5]).toBe(ddl)
+})
+
+test('only connection owners can scope create actions to a project or database target', async () => {
+  const inputData = {
+    projectId: '42',
+    clusterName: 'Ab-1',
+    host: 'db.example',
+    port: 4000,
+    database: 'orders',
+    tableDDL: 'CREATE TABLE users (id INT)',
+    createScope: 'cluster:42',
+  }
+  const invoke = (perform, createScope) => perform(z, { authData: { createScope }, inputData })
+  for (const scope of ['none', 'cluster:43', 'table:db.example:4000/orders']) {
+    await expect(invoke(create, scope)).rejects.toThrow('outside the connection scope')
+  }
+  const addTable = table.create.operation.perform
+  for (
+    const scope of ['none', 'database:db.example:4000/orders', 'table:db.example:4000/other', 'table:other:4000/orders']
+  ) {
+    await expect(invoke(addTable, scope)).rejects.toThrow('outside the connection scope')
+  }
+  expect(z.request).not.toHaveBeenCalled()
+  expect(query).not.toHaveBeenCalled()
+  expect(z.console.log).toHaveBeenCalledWith('create_table', 'denied')
+  await invoke(create, 'cluster:42')
+  await invoke(addTable, 'table:db.example:4000/orders')
+  await invoke(database.create.operation.perform, 'database:db.example:4000/orders')
+  expect(z.request).toHaveBeenCalledTimes(1)
+  expect(query).toHaveBeenCalledTimes(2)
+})

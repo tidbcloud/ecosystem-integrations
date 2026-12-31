@@ -26,6 +26,10 @@ Create a [TiDB Cloud](https://tidbcloud.com/) account.
 
 For more information, see [TiDB Cloud API Overview](/tidb-cloud/api-overview.md).
 
+Set **Cluster Creation Project ID** to `none` for routine workflows. On a separate provisioning credential, enter the exact project ID as a string.
+
+New connections default to `none`. Reconfigure existing credentials before sharing them. Credentials missing the scope field retain the previous provider-side checks. Limit provisioning credentials to administrators and use separate read-only API keys for browsing. These controls govern the named create actions only. Use database grants to prevent general SQL actions from performing administrative work.
+
 Listing projects or clusters only tests read access. TiDB Cloud authorizes creation separately for the selected project. Keep large IDs as strings. Cluster names must contain 4–64 ASCII letters, digits or hyphens and start and end with a letter or digit.
 
 Cluster creation logs only the action and its outcome on a best-effort basis. Check service audit records for the actor, target and final state. Workflow outputs can contain API errors, so restrict access to execution history.

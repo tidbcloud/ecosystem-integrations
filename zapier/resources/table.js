@@ -30,6 +30,29 @@ const performList = async (z, bundle) => {
   return result
 }
 
+// Restrict this action to a single local table definition. The driver also uses
+// single-statement execution. Exclude comments, quoted strings and query sources.
+const tableDefinition = (z, ddl) => {
+  const statement = typeof ddl === 'string' ? ddl.trim().replace(/;$/, '').trimEnd() : ''
+  const prefix = /^create\s+table\s+(?:if\s+not\s+exists\s+)?(?:[a-z_][a-z0-9_]*|`[a-z0-9_]+`)\s*\(/i
+  if (
+    !prefix.test(statement) || !statement.endsWith(')') ||
+    /[^a-z0-9_`(),\s]/i.test(statement) ||
+    /\b(select|like|references|as|values)\b/i.test(statement)
+  ) {
+    throw new z.errors.Error('Expected a single CREATE TABLE definition in the selected database')
+  }
+  // Nothing may follow the outer column list, including a query or table options.
+  let depth = 0
+  for (let i = statement.indexOf('('); i < statement.length; i++) {
+    if (statement[i] === '(') depth++
+    if (statement[i] === ')') depth--
+    if (depth === 0 && i !== statement.length - 1) throw new z.errors.Error('Unexpected CREATE TABLE suffix')
+  }
+  if (depth !== 0) throw new z.errors.Error('Unbalanced CREATE TABLE definition')
+  return statement
+}
+
 // creates a new table
 const performCreate = async (z, bundle) => {
   const host = bundle.inputData.host
@@ -38,7 +61,8 @@ const performCreate = async (z, bundle) => {
   const tidbPassword = bundle.inputData.tidbPassword
   const database = bundle.inputData.database
 
-  const [rows, error] = await query(host, user, port, tidbPassword, database, `${bundle.inputData.tableDDL}`)
+  const ddl = tableDefinition(z, bundle.inputData.tableDDL)
+  const [rows, error] = await query(host, user, port, tidbPassword, database, ddl)
   if (error) {
     throw new z.errors.Error(`Execute SQL error: ${error}`)
   }
@@ -187,7 +211,7 @@ module.exports = {
           key: 'tableDDL',
           required: true,
           label: 'Table DDL',
-          helpText: 'Runs SQL with the configured database user’s privileges. Use only trusted, author-controlled DDL.',
+          helpText: 'Use CREATE TABLE name (id INT PRIMARY KEY). No comments, strings, queries or qualified names.',
         },
       ],
       perform: auditCreate('create_table', performCreate),

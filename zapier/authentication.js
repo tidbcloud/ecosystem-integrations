@@ -52,6 +52,14 @@ module.exports = {
         required: true,
         label: 'Private Key',
       },
+      {
+        key: 'createScope',
+        label: 'Create Permission',
+        required: true,
+        default: 'none',
+        helpText:
+          'Use none for routine work, cluster:PROJECT_ID for provisioning, or database:HOST:PORT/DB or table:HOST:PORT/DB for schema changes.',
+      },
     ],
 
     // The test method allows Zapier to verify that the credentials a user provides

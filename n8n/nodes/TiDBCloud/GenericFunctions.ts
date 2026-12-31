@@ -189,7 +189,7 @@ async function getConnParaByTiDBCloudApi(this: IExecuteFunctions | ILoadOptionsF
 	return credentials;
 }
 
-export type CreateOutcome = 'validation_failed' | 'rejected' | 'accepted' | 'unknown';
+export type CreateOutcome = 'validation_failed' | 'denied' | 'rejected' | 'accepted' | 'unknown';
 
 export async function createCluster(this: IExecuteFunctions, audit: { outcome: CreateOutcome } = { outcome: 'unknown' }) {
 	let projectId;
@@ -220,9 +220,17 @@ export async function createCluster(this: IExecuteFunctions, audit: { outcome: C
 			root_password: password,
 		},
 	};
-	const createClusterUrl = `https://api.tidbcloud.com/api/v1beta/projects/${pathId(projectId, 'project')}/clusters`;
+	const project = pathId(projectId, 'project');
+	const credentials = await this.getCredentials('tiDBCloudApi');
+	// Existing credentials without this field retain provider-side authorization.
+	const scope = credentials.provisioningProject;
+	if (scope !== undefined && (scope === 'none' || scope !== project)) {
+		audit.outcome = 'denied';
+		throw new Error('Cluster creation outside the connection scope');
+	}
+	const createClusterUrl = `https://api.tidbcloud.com/api/v1beta/projects/${project}/clusters`;
 	audit.outcome = 'unknown';
-	return await tiDBCloudApiRequest.call(this, createClusterUrl, 'POST', {}, body, undefined, (status: number) => {
+	return await tiDBCloudApiRequest.call(this, createClusterUrl, 'POST', {}, body, credentials, (status: number) => {
 		// Record HTTP acceptance independently of the existing 200-only workflow result.
 		if (!Number.isInteger(status)) return;
 		if (status >= 200 && status < 300) audit.outcome = 'accepted';

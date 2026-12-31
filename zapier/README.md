@@ -4,7 +4,11 @@ See [Integrate TiDB Cloud with Zapier](https://docs.pingcap.com/tidbcloud/integr
 
 Use a dedicated database user with only the permissions needed by the Zap, scoped to its tables or database. Replace the default **TiDB User** with that username and use its password; avoid the cluster's default administrative account for routine workflows.
 
-**Custom Query** and **Create Table** execute SQL supplied by the Zap author with the configured database user's permissions. Keep **Query** and **Table DDL** under the author's control. Do not map untrusted webhook, email or form data into those fields or concatenate it into SQL. Use the structured row actions and search for external data values instead. Restrict access to editing Zaps and their connection settings.
+**Create Table** accepts a single unqualified table definition such as `CREATE TABLE orders (id INT PRIMARY KEY)`. Schema prefixes, comments, string literals, foreign key references, queries and trailing table options are rejected. **Custom Query** runs with the configured database user's permissions. Keep **Query** and **Table DDL** under the author's control. Do not map untrusted webhook, email or form data into those fields or concatenate it into SQL. Use the structured row actions and search for external data values instead. Restrict access to editing Zaps and their connection settings.
+
+Set **Create Permission** to `none` for routine Zaps. Use separate connections for each management task. Enter `cluster:PROJECT_ID` for provisioning, `database:HOST:PORT/DB` for creating one database or `table:HOST:PORT/DB` for creating tables in that database. Host, port and database must match the action inputs exactly.
+
+New connections default to `none`. Reconfigure existing credentials before sharing them. Credentials missing the scope field retain the previous provider-side checks. Limit provisioning credentials to administrators and use separate read-only API keys for browsing. These controls govern the named create actions only. Use database grants to prevent general SQL actions from performing administrative work.
 
 Listing projects or clusters only tests read access. TiDB Cloud checks the API key again when creating a cluster in the selected project. Use 4–64 ASCII letters, digits or hyphens for cluster names and start and end with a letter or digit. Keep large IDs as strings.
 
