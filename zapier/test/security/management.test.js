@@ -169,6 +169,21 @@ test('accept TiDB SHOW CREATE TABLE output without letting comments change the s
   expect(query).toHaveBeenCalledTimes(1)
 })
 
+test.each(['--', '#'])('scoped table creation ends %s comments only at LF', async marker => {
+  const perform = table.create.operation.perform
+  const authData = { createScope: 'table:db.example:4000/orders' }
+  const inputData = { host: 'db.example', port: 4000, database: 'orders' }
+  const createTable = tableDDL => perform(z, { authData, inputData: { ...inputData, tableDDL } })
+
+  await expect(createTable(`CREATE TABLE ${marker} \rsafe (\nother.r1 (id INT)`))
+    .rejects.toThrow('Expected a single CREATE TABLE')
+  expect(query).not.toHaveBeenCalled()
+
+  const local = `CREATE TABLE ${marker} comment\r\nusers (id INT)`
+  await createTable(local)
+  expect(query.mock.calls[0][5]).toBe(local)
+})
+
 test('empty scope keeps provider authorization for existing and new connections', async () => {
   await create(z, { authData: { createScope: '' }, inputData: { clusterName: 'Ab-1', projectId: '42' } })
   expect(z.request).toHaveBeenCalledTimes(1)

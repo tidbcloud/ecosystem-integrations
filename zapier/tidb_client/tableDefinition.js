@@ -22,7 +22,8 @@ module.exports = (z, ddl, scoped) => {
       i = end + 1
       shape += ' '
     } else if (ch === '#' || (sql.startsWith('--', i) && /[\x00-\x20]/.test(sql[i + 2]))) {
-      while (i < sql.length && sql[i] !== '\n' && sql[i] !== '\r') i++
+      // TiDB treats a bare CR as part of the comment. Only LF ends it.
+      while (i < sql.length && sql[i] !== '\n') i++
       shape += ' '
     } else if (terminator !== -1) {
       if (!/\s/.test(ch)) invalid()
