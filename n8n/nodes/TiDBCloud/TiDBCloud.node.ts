@@ -3,6 +3,7 @@ import {
 	ICredentialsDecrypted,
 	ICredentialTestFunctions,
 	IDataObject,
+	IExecuteFunctions,
 	INodeCredentialTestResult,
 	INodeExecutionData,
 	INodeType,
@@ -23,7 +24,6 @@ import {
 	searchUser,
 	tiDBCloudAuth,
 } from './GenericFunctions';
-import { IExecuteFunctions } from 'n8n-core';
 
 export class TiDBCloud implements INodeType {
 	description: INodeTypeDescription = {

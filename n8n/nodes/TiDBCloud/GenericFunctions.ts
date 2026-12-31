@@ -1,6 +1,7 @@
 import {
 	ICredentialDataDecryptedObject, ICredentialTestFunctions,
 	IDataObject,
+	IExecuteFunctions,
 	ILoadOptionsFunctions,
 	INodeExecutionData, INodeListSearchItems,
 	INodeListSearchResult, NodeApiError,
@@ -8,7 +9,7 @@ import {
 
 import { escapeId } from 'mysql2';
 import mysql2 from 'mysql2/promise';
-import {IExecuteFunctions} from "n8n-core";
+import { isIP } from 'net';
 import { HttpMethod, request, RequestOptions } from 'urllib';
 
 export function escapeIdentifier(identifier: string): string {
@@ -230,16 +231,20 @@ export async function createConnection(this: IExecuteFunctions | ILoadOptionsFun
 		? credentialsForTest
 		: await getConnectionParameters.call(this) as ICredentialDataDecryptedObject;
 
-	const {enableTls, caCertificate, ...baseCredentials} = credentials;
+	const {enableTls: _enableTls, caCertificate, ...baseCredentials} = credentials;
 
-	if (enableTls) {
-		baseCredentials.ssl = {};
-		if (caCertificate) {
-			baseCredentials.ssl.ca = caCertificate;
-		}
-		baseCredentials.ssl.rejectUnauthorized = true;
-		baseCredentials.ssl.minVersion = "TLSv1.2";
+	// mysql2 omits the TLS server name for IP literals. Require the cluster DNS endpoint.
+	const {host} = baseCredentials;
+	if (typeof host !== 'string' || !host.trim() || isIP(host)) {
+		throw new Error('TiDB Cloud TLS requires a DNS hostname');
 	}
+
+	baseCredentials.ssl = {
+		...(caCertificate ? {ca: caCertificate} : {}),
+		rejectUnauthorized: true,
+		verifyIdentity: true,
+		minVersion: "TLSv1.2",
+	};
 
 	baseCredentials.connectAttributes = {
 		"_client_name": "mysql2",
