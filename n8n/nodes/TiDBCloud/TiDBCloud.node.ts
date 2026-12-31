@@ -3,6 +3,7 @@ import {
 	ICredentialsDecrypted,
 	ICredentialTestFunctions,
 	IDataObject,
+	IExecuteFunctions,
 	INodeCredentialTestResult,
 	INodeExecutionData,
 	INodeType,
@@ -22,8 +23,8 @@ import {
 	searchTables,
 	searchUser,
 	tiDBCloudAuth,
+	type CreateOutcome,
 } from './GenericFunctions';
-import { IExecuteFunctions } from 'n8n-core';
 
 export class TiDBCloud implements INodeType {
 	description: INodeTypeDescription = {
@@ -666,18 +667,24 @@ export class TiDBCloud implements INodeType {
 			returnItems = this.helpers.returnJsonArray(queryResult[0] as unknown as IDataObject);
 		} else if (operation === 'createServerlessCluster') {
 			let result;
-			 try {
-				 await createCluster.call(this);
-				 result = {
-					 result: 'Success',
-					 message: 'Success to create TiDB Cloud Serverless Tier Cluster',
-				 };
-			 } catch (error) {
-				 result = {
-					 result: 'Failure',
-					 message: error.message,
-				 };
-			 }
+			const audit: { outcome: CreateOutcome } = { outcome: 'unknown' };
+			try {
+				await createCluster.call(this, audit);
+				result = {
+					result: 'Success',
+					message: 'Success to create TiDB Cloud Serverless Tier Cluster',
+				};
+			} catch (error) {
+				result = {
+					result: 'Failure',
+					message: error.message,
+				};
+			}
+			try {
+				this.logger.info(`create_cluster ${audit.outcome}`);
+			} catch {
+				// A logging failure must not change the workflow result.
+			}
 			returnItems = this.helpers.returnJsonArray(result as IDataObject);
 		} else {
 			if (this.continueOnFail()) {

@@ -1,3 +1,6 @@
+const tableDefinition = require('../tidb_client/tableDefinition')
+const pathId = require('../tidb_client/pathId')
+const auditCreate = require('../tidb_client/auditCreate')
 // get a list of tables
 const query = require('../tidb_client/PromiseClient')
 const request = require('../tidb_client/TiDBCloudClient')
@@ -36,7 +39,8 @@ const performCreate = async (z, bundle) => {
   const tidbPassword = bundle.inputData.tidbPassword
   const database = bundle.inputData.database
 
-  const [rows, error] = await query(host, user, port, tidbPassword, database, `${bundle.inputData.tableDDL}`)
+  const ddl = tableDefinition(z, bundle.inputData.tableDDL, Boolean(bundle.authData?.createScope))
+  const [rows, error] = await query(host, user, port, tidbPassword, database, ddl)
   if (error) {
     throw new z.errors.Error(`Execute SQL error: ${error}`)
   }
@@ -76,7 +80,9 @@ const computedFields = async (z, bundle) => {
   }
   const response = await request(
     z,
-    `https://api.tidbcloud.com/api/v1beta/projects/${bundle.inputData.projectId}/clusters/${bundle.inputData.clusterId}`,
+    `https://api.tidbcloud.com/api/v1beta/projects/${pathId(z, bundle.inputData.projectId, 'project')}/clusters/${
+      pathId(z, bundle.inputData.clusterId, 'cluster')
+    }`,
     bundle.authData.username,
     bundle.authData.password,
   )
@@ -183,10 +189,10 @@ module.exports = {
           key: 'tableDDL',
           required: true,
           label: 'Table DDL',
-          helpText: 'The DDL of the table you want to create.',
+          helpText: 'Enter one CREATE TABLE statement. Use an unqualified table name for scoped connections.',
         },
       ],
-      perform: performCreate,
+      perform: auditCreate('create_table', performCreate),
     },
   },
 

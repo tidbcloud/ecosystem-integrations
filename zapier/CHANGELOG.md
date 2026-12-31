@@ -1,3 +1,9 @@
+## 0.7.0 (unreleased)
+
+- Create Cluster validates names before submission. Use 4–64 ASCII letters, digits or hyphens, starting and ending with a letter or digit. Project and cluster IDs must be single path segments.
+- Create Table requires a single CREATE TABLE statement. TiDB-generated clustered index and AUTO_RANDOM annotations, global temporary tables and ordinary comments after a semicolon are supported. Use an unqualified target with an explicit table scope.
+- Create Permission optionally restricts management actions. Leave it blank to keep provider permissions. Creation logs contain the action and outcome.
+
 ## 0.6.0
 
 ### Enhancements

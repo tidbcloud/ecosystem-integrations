@@ -91,6 +91,68 @@ async function main() {
 			connectionOptions = options;
 			return connection;
 		};
+		const requests = [];
+		const events = [];
+		let status = 200;
+		urllib.request = async (url, options) => {
+			requests.push([options.method, url]);
+			if (status instanceof Error) throw status;
+			return { status, data: { items: [], message: 'private response' } };
+		};
+		const create = async (overrides, full = false, provisioningProject) => {
+			const [[item]] = await TiDBCloud.prototype.execute.call({
+				...context({ operation: 'createServerlessCluster', clusterName: 'Ab-1', ...overrides }),
+				getCredentials: async () => ({ publicKey: 'test-public', privateKey: 'test-private', provisioningProject }),
+				getInputData: () => [{ json: {} }],
+				logger: { info: (...args) => events.push(args) },
+			});
+			return full ? item.json : item.json.result;
+		};
+		const invalidNames = ['abc', '-abc', 'abc-', 'abcd\n', 'a'.repeat(65), 1234, ['abcd']];
+		const invalidIds = ['..', 'a/b', 'a?b', '%2f', 2 ** 53, ['abc']];
+		for (const clusterName of invalidNames) {
+			assert.equal(await create({ clusterName }), 'Failure');
+		}
+		for (const value of invalidIds) {
+			assert.equal(await create({ project: { value } }), 'Failure');
+			await assert.rejects(functions.searchCluster.call({
+				getCurrentNodeParameter: () => ({ value }),
+			}), /Invalid project ID/);
+			await assert.rejects(functions.searchUser.call(context({ cluster: { value } })), /Invalid cluster ID/);
+			await assert.rejects(functions.getConnectionParameters.call(context({ project: { value } })), /Invalid project ID/);
+		}
+		assert.equal(requests.length, 0);
+		assert.deepEqual(events.splice(0), Array(invalidNames.length + invalidIds.length).fill(['create_cluster validation_failed']));
+		const project = { value: '9007199254740993' };
+		for (const scope of [' none ', 'other', '   ']) {
+			assert.equal(await create({ project, provisioningProject: project.value }, false, scope), 'Failure');
+		}
+		assert.equal(requests.length, 0);
+		assert.deepEqual(events.splice(0), Array(3).fill(['create_cluster denied']));
+		assert.equal(await create({ project }, false, ''), 'Success');
+		assert.equal(requests.pop()[0], 'POST');
+		assert.deepEqual(events.pop(), ['create_cluster accepted']);
+		await functions.searchCluster.call({ ...context(), getCurrentNodeParameter: () => project });
+		status = 403;
+		assert.equal(await create({ project }), 'Failure');
+		status = 200;
+		assert.equal(await create({ project, clusterName: 'a'.repeat(64) }, false, ` ${project.value} `), 'Success');
+		const url = 'https://api.tidbcloud.com/api/v1beta/projects/9007199254740993/clusters';
+		assert.deepEqual(requests, [['GET', url + '?page=1&page_size=100'], ['POST', url], ['POST', url]]);
+		assert.deepEqual(events.splice(0), [['create_cluster rejected'], ['create_cluster accepted']]);
+		const timeout = Object.assign(new Error('private timeout'), { code: 'ETIMEDOUT' });
+		for (const [response, outcome] of [[202, 'accepted'], [401, 'rejected'], [408, 'unknown'],
+			[503, 'unknown'], [timeout, 'unknown']]) {
+			status = response;
+			requests.length = 0;
+			assert.deepEqual(await create({ project }, true), {
+				result: 'Failure',
+				message: response === timeout ? timeout.message : JSON.stringify({ items: [], message: 'private response' }),
+			});
+			assert.deepEqual(requests, [['POST', url]]);
+			assert.deepEqual(events.splice(0), [[`create_cluster ${outcome}`]]);
+		}
+
 		urllib.request = async () => ({
 			status: 200,
 			data: { status: { connection_strings: { standard: { host: 'localhost', port: 4000 } } } },

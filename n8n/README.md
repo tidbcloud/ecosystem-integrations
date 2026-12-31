@@ -1,5 +1,9 @@
 # n8n-nodes-tidb-cloud
 
+## 1.1.0 upgrade notes (unreleased)
+
+Use the cluster DNS name matching the TLS certificate. IP literals and certificates for another host are rejected. Check cluster names and project IDs before provisioning. The optional project restriction and creation outcome logs are described below.
+
 This is an n8n community node. It lets you use TiDB Cloud in your n8n workflows.
 
 [TiDB Cloud](https://tidbcloud.com/) is a MySQL-compatible, fully-managed Database-as-a-Service (DBaaS) that brings everything great about TiDB to your cloud and lets you focus on your applications, not the complexities of your database.
@@ -25,6 +29,14 @@ Create a [TiDB Cloud](https://tidbcloud.com/) account.
 5. Save the created API key for later use in n8n.
 
 For more information, see [TiDB Cloud API Overview](/tidb-cloud/api-overview.md).
+
+Set **Cluster Creation Project ID** to `none` for routine workflows. On a separate provisioning credential, enter the exact project ID as a string.
+
+This restriction is optional. Blank or missing settings preserve provider-side authorization for both existing and new connections. Set a restriction explicitly before sharing a credential. Limit provisioning credentials to administrators and use separate read-only API keys for browsing. These controls govern the named create actions only. Use database grants to prevent general SQL actions from performing administrative work.
+
+Listing projects or clusters only tests read access. TiDB Cloud authorizes creation separately for the selected project. Keep large IDs as strings. Cluster names must contain 4–64 ASCII letters, digits or hyphens and start and end with a letter or digit.
+
+Cluster creation logs only the action and its outcome on a best-effort basis. Check service audit records for the actor, target and final state. Workflow outputs can contain API errors, so restrict access to execution history.
 
 ## Support Operation
 

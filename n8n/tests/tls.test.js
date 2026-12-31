@@ -82,7 +82,7 @@ async function main() {
 		const port = server.address().port;
 		urllib.request = async () => ({
 			status: 200,
-			data: { status: { connection_strings: { standard: { host: '127.0.0.1', port } } } },
+			data: { status: { connection_strings: { standard: { host: 'localhost', port } } } },
 		});
 		const context = {
 			getCredentials: async () => ({ publicKey: 'test', privateKey: 'test' }),
@@ -93,19 +93,31 @@ async function main() {
 		};
 		mysql.createConnection = (options) => {
 			assert.equal(options.ssl.rejectUnauthorized, true);
+			assert.equal(options.ssl.verifyIdentity, true);
 			assert.equal(options.ssl.minVersion, 'TLSv1.2');
-			return originalConnect(options);
+			// Keep the real TLS server name while routing test DNS names to loopback.
+			return originalConnect({ ...options, stream: net.connect(port, '127.0.0.1') });
 		};
 		// Exercise the production API-to-connection path with the default trust store.
 		await assert.rejects(createConnection.call(context), /self.signed certificate/i);
 		assert.equal(authenticationReceived, false);
 		console.log('PASS: untrusted certificate rejected before MySQL authentication');
 
-		// Positive control: the same endpoint works when its CA is explicitly trusted.
-		const connection = await createConnection.call(context, {
-			host: '127.0.0.1', port, user: 'test', password: 'test-password', database: 'test',
-			enableTls: true, caCertificate: certificate,
-		});
+		const trusted = {
+			port, user: 'test', password: 'test-password', database: 'test',
+			caCertificate: certificate,
+		};
+		// Trusting the issuer must not bypass the DNS-only localhost SAN.
+		await assert.rejects(createConnection.call(context, {
+			...trusted, host: '127.0.0.1', enableTls: false,
+		}), /requires a DNS hostname/);
+		await assert.rejects(createConnection.call(context, {
+			...trusted, host: 'other.example.test', enableTls: false,
+		}), /does not match|not in the cert|altname/i);
+		assert.equal(authenticationReceived, false);
+		console.log('PASS: trusted certificate with wrong host rejected before MySQL authentication');
+
+		const connection = await createConnection.call(context, { ...trusted, host: 'localhost' });
 		assert.equal(authenticationReceived, true);
 		connection.destroy();
 		console.log('PASS: explicitly trusted certificate completes MySQL authentication');

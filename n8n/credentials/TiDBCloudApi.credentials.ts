@@ -20,5 +20,12 @@ export class TiDBCloudApi implements ICredentialType {
 				password: true,
 			},
 		},
+		{
+			displayName: 'Cluster Creation Project ID',
+			name: 'provisioningProject',
+			type: 'string',
+			default: '',
+			description: 'Leave blank to use API key permissions, enter none to block creation, or specify an allowed project ID.',
+		},
 	];
 }
