@@ -34,6 +34,7 @@ async function query(host, user, port, password, database, sql, values) {
       port: port,
       password: password,
       database: database,
+      multipleStatements: false,
       connectAttributes: {
         program_name: `zapier-tidbcloud-integrations/${pjson.version}`,
       },

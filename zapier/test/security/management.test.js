@@ -108,26 +108,40 @@ test.each([[database, 'create_database'], [table, 'create_table']])(
   },
 )
 
-test('create table only accepts a local table definition', async () => {
+test('create table rejects unrelated or multiple statements', async () => {
   const perform = table.create.operation.perform
   for (
     const tableDDL of [
       'DROP TABLE users',
       'CREATE TABLE users (id INT); DROP TABLE users',
-      'CREATE TABLE db.users (id INT)',
-      'CREATE TABLE users (id INT) AS SELECT (1)',
+      "CREATE TABLE users (name VARCHAR(30) DEFAULT 'ok'); DROP TABLE users",
+      'CREATE TABLE users (id INT) /*T! SELECT (1) */',
       'CREATE TABLE users (id INT) /*! SELECT (1) */',
-      'CREATE TABLE users (LIKE secrets)',
+      "CREATE TABLE users (name VARCHAR(20) DEFAULT 'unfinished)",
+      'CREATE TABLE users (id INT) /* unfinished',
       ['CREATE TABLE users (id INT)'],
     ]
   ) {
     await expect(run(perform, { tableDDL })).rejects.toThrow('Expected a single CREATE TABLE')
   }
-  await expect(run(perform, { tableDDL: 'CREATE TABLE t (id INT) PARTITION BY HASH(id)' })).rejects.toThrow('suffix')
   expect(query).not.toHaveBeenCalled()
-  const ddl = 'CREATE TABLE IF NOT EXISTS users (id INT(11) NOT NULL, name VARCHAR(255), PRIMARY KEY (id))'
-  await run(perform, { tableDDL: ddl + ' ;' })
+})
+
+test.each([
+  'CREATE TABLE t (id INT) ENGINE=InnoDB',
+  "CREATE TABLE t (name VARCHAR(10) DEFAULT 'ok')",
+  "CREATE TABLE t (name VARCHAR(10) DEFAULT 'a;b''c') COMMENT='test;value'",
+  'CREATE TABLE IF NOT EXISTS users (id INT(11) NOT NULL, PRIMARY KEY (id)) PARTITION BY HASH(id)',
+  'CREATE TABLE db.users (id INT, FOREIGN KEY (id) REFERENCES parent(id))',
+  'CREATE TABLE `user data` (id INT /* column */)',
+])('preserve valid DDL: %s', async ddl => {
+  await run(table.create.operation.perform, { tableDDL: ddl + ' ;' })
   expect(query.mock.calls[0][5]).toBe(ddl)
+})
+
+test('empty scope keeps provider authorization for existing and new connections', async () => {
+  await create(z, { authData: { createScope: '' }, inputData: { clusterName: 'Ab-1', projectId: '42' } })
+  expect(z.request).toHaveBeenCalledTimes(1)
 })
 
 test('only connection owners can scope create actions to a project or database target', async () => {
@@ -153,6 +167,13 @@ test('only connection owners can scope create actions to a project or database t
   expect(z.request).not.toHaveBeenCalled()
   expect(query).not.toHaveBeenCalled()
   expect(z.console.log).toHaveBeenCalledWith('create_table', 'denied')
+  for (const tableDDL of ['CREATE TABLE db.users (id INT)', 'CREATE TABLE `db` /* comment */ .users (id INT)']) {
+    await expect(addTable(z, {
+      authData: { createScope: 'table:db.example:4000/orders' },
+      inputData: { ...inputData, tableDDL },
+    })).rejects.toThrow('Expected a single CREATE TABLE')
+  }
+  expect(query).not.toHaveBeenCalled()
   await invoke(create, 'cluster:42')
   await invoke(addTable, 'table:db.example:4000/orders')
   await invoke(database.create.operation.perform, 'database:db.example:4000/orders')

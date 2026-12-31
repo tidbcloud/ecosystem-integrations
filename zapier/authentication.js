@@ -55,10 +55,9 @@ module.exports = {
       {
         key: 'createScope',
         label: 'Create Permission',
-        required: true,
-        default: 'none',
+        required: false,
         helpText:
-          'Use none for routine work, cluster:PROJECT_ID for provisioning, or database:HOST:PORT/DB or table:HOST:PORT/DB for schema changes.',
+          'Leave blank for provider permissions. Use none to deny creation, cluster:PROJECT_ID for provisioning, or database:HOST:PORT/DB or table:HOST:PORT/DB for schema changes.',
       },
     ],
 

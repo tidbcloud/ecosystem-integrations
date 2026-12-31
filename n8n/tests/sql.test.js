@@ -129,6 +129,9 @@ async function main() {
 		}
 		assert.equal(requests.length, 0);
 		assert.deepEqual(events.splice(0), [['create_cluster denied'], ['create_cluster denied']]);
+		assert.equal(await create({ project }, false, ''), 'Success');
+		assert.equal(requests.pop()[0], 'POST');
+		assert.deepEqual(events.pop(), ['create_cluster accepted']);
 		await functions.searchCluster.call({ ...context(), getCurrentNodeParameter: () => project });
 		status = 403;
 		assert.equal(await create({ project }), 'Failure');
